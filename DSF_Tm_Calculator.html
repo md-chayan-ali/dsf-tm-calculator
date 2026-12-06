@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Thermocycler Tm Calculator</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+<style>
+  :root{
+    --bg:#f5f7fb; --card:#ffffff; --text:#1f2937; --muted:#6b7280; --line:#dbe2ea;
+    --accent:#2563eb; --accent2:#0f766e; --danger:#b91c1c; --soft:#eef4ff;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;font-family:Arial,Helvetica,sans-serif;background:var(--bg);color:var(--text);overflow:hidden}
+  .wrap{max-width:1600px;height:100vh;margin:0 auto;padding:18px 22px;display:flex;flex-direction:column;overflow:hidden}
+  h1{font-size:30px;margin:0 0 6px} h2{font-size:20px;margin:0 0 14px} h3{font-size:16px;margin:0 0 10px}
+  .sub{color:var(--muted);margin-bottom:14px;flex:0 0 auto}
+  .grid{display:grid;grid-template-columns:380px minmax(0,1fr);gap:18px;align-items:stretch;flex:1 1 auto;min-height:0;overflow:hidden}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:0 6px 20px rgba(31,41,55,.05)}
+  .side{height:100%;min-height:0;overflow-y:auto;overflow-x:hidden;padding-right:14px;overscroll-behavior:contain;scrollbar-gutter:stable}
+  .mainPanel{position:relative;height:100%;min-height:0;overflow-y:auto;overflow-x:auto;display:flex;flex-direction:column;align-self:stretch;overscroll-behavior:contain;scrollbar-gutter:stable}
+  .mainPanel .tabs{flex:0 0 auto}
+  .mainPanel .pane{min-height:0;overflow:visible}
+  .mainPanel .pane.active{display:block;flex:0 0 auto}
+  #raw.pane.active,#deriv.pane.active,#overview.pane.active{overflow:visible}
+  .drop{border:2px dashed #9db6e8;border-radius:14px;padding:22px;text-align:center;background:#f8fbff;cursor:pointer;transition:.2s}
+  .drop.drag{background:#eaf2ff;border-color:var(--accent)}
+  .drop strong{display:block;font-size:16px;margin-bottom:6px}.drop small{color:var(--muted)}
+  input[type=file]{display:none}
+  label{font-size:12px;font-weight:700;color:#374151;display:block;margin:12px 0 5px}
+  select,input[type=number],input[type=text]{width:100%;padding:9px 10px;border:1px solid #cfd8e3;border-radius:9px;background:#fff;font:inherit}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+  .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+  button{border:0;border-radius:9px;padding:10px 13px;font-weight:700;cursor:pointer;background:var(--accent);color:#fff}
+  button.secondary{background:#e8eef8;color:#1f3b66} button.green{background:var(--accent2)} button.dark{background:#111827} button.danger{background:#fee2e2;color:var(--danger)}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .status{margin-top:12px;padding:10px 11px;border-radius:9px;background:#f3f4f6;color:#4b5563;font-size:12px;line-height:1.4}
+  .tabs{display:flex;gap:7px;margin-bottom:12px;flex-wrap:wrap}.tab{background:#edf1f7;color:#334155}.tab.active{background:#1f2937;color:white}
+  .pane{display:none}.pane.active{display:block}
+  .plot{height:100%;min-height:420px;width:100%}
+  #overviewPlot,#rawPlot{height:calc(100vh - 190px);min-height:560px}
+  #derivPlot{width:100%;height:auto;min-width:0;min-height:0;flex:0 0 auto;margin:0 auto}
+  .artboardNote{margin-top:8px;padding:9px 10px;border-radius:9px;background:#f8fafc;border:1px solid var(--line);font-size:11px;color:var(--muted);line-height:1.4}
+  .switchRow{display:flex;gap:8px;align-items:center;margin-top:10px;padding:9px 10px;border:1px solid var(--line);border-radius:9px;background:#fff}
+  .switchRow input{width:auto;margin:0}.switchRow label{margin:0;font-size:12px;display:inline;font-weight:700}
+  .tableWrap{overflow:auto;max-height:500px;border:1px solid var(--line);border-radius:10px}
+  table{border-collapse:collapse;width:100%;font-size:12px} th,td{padding:8px 9px;border-bottom:1px solid #edf0f4;text-align:left;white-space:nowrap} th{position:sticky;top:0;background:#f8fafc;z-index:1}
+  .badge{display:inline-block;padding:3px 7px;border-radius:999px;background:#eef2ff;color:#3730a3;font-size:11px;font-weight:700}
+  .summary{display:grid;grid-template-columns:repeat(4,minmax(130px,1fr));gap:10px;margin:12px 0 16px}.metric{border:1px solid var(--line);border-radius:11px;padding:11px;background:#fafcff}.metric .k{font-size:11px;color:var(--muted)}.metric .v{font-size:22px;font-weight:700;margin-top:3px}
+  .checks{max-height:180px;overflow:auto;border:1px solid var(--line);border-radius:9px;padding:8px;background:#fff}.checks label{font-weight:400;margin:4px 0;font-size:12px;display:flex;gap:7px;align-items:center}
+  .hint{font-size:11px;color:var(--muted);line-height:1.4;margin-top:4px}
+  .warn{color:#92400e;background:#fff7ed;border:1px solid #fed7aa;padding:9px;border-radius:9px;font-size:12px;margin-top:10px}
+  .footer{font-size:11px;color:var(--muted);margin-top:14px;line-height:1.45}
+  @media(max-width:950px){html,body{height:auto}body{overflow:auto}.wrap{height:auto;overflow:visible}.grid{grid-template-columns:1fr;display:block;overflow:visible}.side{height:auto;overflow:visible;padding-right:18px}.mainPanel{height:auto;overflow:visible;margin-top:18px}.mainPanel .pane.active{overflow:visible}#overviewPlot,#rawPlot,#derivPlot{height:620px;min-height:520px}.summary{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Thermocycler Tm Calculator</h1>
+  <div class="sub">Import CSV or Excel melt-curve data. The app automatically handles either one shared temperature column or repeated identical temperature columns. Replicate columns are grouped by sample name, each replicate Tm is taken from the minimum of the imported derivative curve, and mean Tm ± SD is calculated automatically. The publication curve is the point-by-point mean of the replicate derivative curves, so it keeps the same shape as the individual traces.</div>
+
+  <div class="grid">
+    <div class="card side">
+      <h2>1. Import data</h2>
+      <div id="drop" class="drop" onclick="document.getElementById('file').click()">
+        <strong>Drop CSV / XLS / XLSX here</strong>
+        <small>or click to choose a file</small>
+      </div>
+      <input id="file" type="file" accept=".csv,.txt,.xls,.xlsx" />
+      <div id="status" class="status">No file loaded.</div>
+
+      <h2 style="margin-top:20px">2. Auto-detected columns</h2>
+      <label>Sheet</label><select id="sheet"></select>
+      <label>Temperature column</label><select id="tempCol"></select>
+      <label>Derivative/sample columns</label>
+      <div class="checks" id="wideCols"></div>
+      <div class="hint">One temperature series is used for all traces. If your file repeats the same temperature column for each sample, those repeated temperature columns are detected and excluded automatically. Every selected non-temperature numeric column is treated as an already-calculated derivative trace/sample replicate.</div>
+
+      <h2 style="margin-top:20px">3. Analysis settings</h2>
+      <label>Tm calculation rule</label>
+      <div class="status" style="margin-top:0">For every replicate, the imported thermocycler derivative trace is smoothed, its <b>minimum value</b> is found, and the temperature at that minimum is used as the replicate Tm. Replicate Tm values belonging to the same sample are then averaged automatically.</div>
+      <div class="row2">
+        <div><label>Smoothing window</label><input id="smooth" type="number" min="1" step="2" value="5" /></div>
+        <div><label>Min points</label><input id="minPoints" type="number" min="5" value="8" /></div>
+      </div>
+      <div class="row2">
+        <div><label>Min T (°C)</label><input id="minT" type="number" step="0.1" placeholder="auto" /></div>
+        <div><label>Max T (°C)</label><input id="maxT" type="number" step="0.1" placeholder="auto" /></div>
+      </div>
+      <div class="hint">These thermocycler files already contain derivative curves, so the app does <b>not differentiate them again</b>. Smoothing is applied directly to each replicate derivative trace. For the publication plot, replicate derivative values are averaged at each temperature to create one representative curve per sample.</div>
+
+      <h2 style="margin-top:20px">4. Publication plot</h2>
+      <label>Publication curve</label>
+      <div class="status" style="margin-top:0">One mean <b>dF/dT</b> curve per sample, calculated point-by-point from its replicates. No second derivative or sign flip is applied.</div>
+      <div class="row2">
+        <div><label>Line width</label><input id="lineWidth" type="number" min="1" max="10" step="0.5" value="4" /></div>
+        <div><label>Font size</label><input id="plotFont" type="number" min="12" max="40" step="1" value="24" /></div>
+      </div>
+      <div class="row2">
+        <div><label>Figure width (inch)</label><input id="exportWidthIn" type="number" min="1" max="20" step="0.1" value="6" /></div>
+        <div><label>Figure height (inch)</label><input id="exportHeightIn" type="number" min="1" max="20" step="0.1" value="6" /></div>
+      </div>
+      <div class="row2">
+        <div><label>Export DPI</label><input id="exportDpi" type="number" min="72" max="1200" step="1" value="600" /></div>
+        <div><label>Pixel output</label><input id="pixelSize" type="text" value="Auto" readonly /></div>
+      </div>
+      <div id="artboardInfo" class="artboardNote">The publication figure uses the fixed width × height above. The same aspect ratio is used on screen, and PNG export uses the exact physical dimensions at the selected DPI.</div>
+      <div class="hint">The publication derivative plot is a static figure: no zoom, pan, wheel zoom, or mode-bar controls. Arial is used throughout. Change width and height here whenever you want a different figure shape.</div>
+
+      <div class="btns">
+        <button id="analyze" disabled>Recalculate Tm</button>
+        <button id="export" class="green" disabled>Export results CSV</button>
+        <button id="exportPng" class="dark" disabled>Export publication PNG</button>
+        <button id="clear" class="danger">Clear</button>
+      </div>
+      <div class="footer">Tm method in this app: minimum of the imported derivative trace for each replicate, followed by averaging replicate Tm values within each sample. Always inspect broad, multi-modal, noisy, or truncated curves.</div>
+    </div>
+
+    <div class="card mainPanel">
+      <div class="tabs">
+        <button class="tab active" data-pane="overview">Overview</button>
+        <button class="tab" data-pane="raw">Raw curves</button>
+        <button class="tab" data-pane="deriv">Publication derivative plot</button>
+        <button class="tab" data-pane="results">Results table</button>
+        <button class="tab" data-pane="preview">Data preview</button>
+      </div>
+
+      <div id="overview" class="pane active">
+        <div class="summary">
+          <div class="metric"><div class="k">Samples analyzed</div><div class="v" id="mSamples">—</div></div>
+          <div class="metric"><div class="k">Mean Tm</div><div class="v" id="mMean">—</div></div>
+          <div class="metric"><div class="k">Median Tm</div><div class="v" id="mMedian">—</div></div>
+          <div class="metric"><div class="k">Tm range</div><div class="v" id="mRange">—</div></div>
+        </div>
+        <div id="overviewPlot" class="plot"></div>
+        <div id="warningBox"></div>
+      </div>
+      <div id="raw" class="pane"><div id="rawPlot" class="plot"></div></div>
+      <div id="deriv" class="pane"><div id="derivPlot" class="plot"></div></div>
+      <div id="results" class="pane"><div id="resultsTable" class="tableWrap"></div></div>
+      <div id="preview" class="pane"><div id="previewTable" class="tableWrap"></div></div>
+    </div>
+  </div>
+</div>
+
+<script>
+let wb=null, currentRows=[], currentHeaders=[], analysis=[], sampleSummary=[];
+const $=id=>document.getElementById(id);
+
+function setStatus(msg){$('status').textContent=msg}
+function norm(s){return String(s??'').trim()}
+function num(v){ if(typeof v==='number') return Number.isFinite(v)?v:null; const x=parseFloat(String(v).replace(/,/g,'')); return Number.isFinite(x)?x:null; }
+function makeUniqueHeaders(raw){
+  const seen={};
+  return raw.map((h,i)=>{
+    const base=norm(h)||`Column_${i+1}`;
+    seen[base]=(seen[base]||0)+1;
+    return seen[base]===1?base:`${base} [${seen[base]}]`;
+  });
+}
+function rowsFromAOA(aoa){
+  if(!aoa || !aoa.length)return [];
+  const headers=makeUniqueHeaders(aoa[0]||[]);
+  return aoa.slice(1).filter(r=>Array.isArray(r)&&r.some(v=>norm(v)!=='')).map(r=>Object.fromEntries(headers.map((h,i)=>[h,r[i]??''])));
+}
+function csvParse(text){
+  const rows=[]; let row=[], field='', q=false;
+  for(let i=0;i<text.length;i++){
+    const c=text[i], n=text[i+1];
+    if(c==='"' && q && n==='"'){field+='"';i++;}
+    else if(c==='"'){q=!q;}
+    else if(c===',' && !q){row.push(field);field='';}
+    else if((c==='\n'||c==='\r')&&!q){if(c==='\r'&&n==='\n')i++;row.push(field);field=''; if(row.some(x=>x!==''))rows.push(row);row=[];}
+    else field+=c;
+  }
+  if(field.length||row.length){row.push(field);rows.push(row)}
+  return rowsFromAOA(rows);
+}
+
+async function loadFile(file){
+  try{
+    const ext=file.name.split('.').pop().toLowerCase();
+    if(ext==='csv'||ext==='txt'){
+      const text=await file.text(); currentRows=csvParse(text); wb=null;
+      $('sheet').innerHTML='<option>CSV</option>'; $('sheet').disabled=true;
+    }else{
+      const buf=await file.arrayBuffer(); wb=XLSX.read(buf,{type:'array',cellDates:false});
+      $('sheet').disabled=false; $('sheet').innerHTML=wb.SheetNames.map(n=>`<option>${escapeHtml(n)}</option>`).join('');
+      loadSheet(wb.SheetNames[0]);
+    }
+    if(!currentRows.length) throw new Error('No tabular rows found.');
+    setupColumns(); renderPreview(); $('analyze').disabled=false;
+    const repTemps=repeatedTemperatureColumns();
+    const tempNote=repTemps.length?` • ${repTemps.length+1} equivalent temperature columns detected; using the first only`:'';
+    setStatus(`${file.name} loaded • ${currentRows.length.toLocaleString()} rows • ${currentHeaders.length} columns${tempNote} • plotting automatically...`);
+    setTimeout(calc, 30);
+  }catch(e){setStatus('Could not read file: '+e.message); console.error(e)}
+}
+function loadSheet(name){
+  const aoa=XLSX.utils.sheet_to_json(wb.Sheets[name],{header:1,defval:'',raw:true});
+  currentRows=rowsFromAOA(aoa);
+  setupColumns();renderPreview();
+  if(currentRows.length){$('analyze').disabled=false; setTimeout(calc,30);}
+}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]))}
+function setupColumns(){
+  currentHeaders=currentRows.length?Object.keys(currentRows[0]):[];
+  const opts=currentHeaders.map(h=>`<option value="${escapeHtml(h)}">${escapeHtml(h)}</option>`).join('');
+  $('tempCol').innerHTML=opts;
+  autoPick(); renderWideChecks();
+}
+function scoreHeader(h,keys){h=h.toLowerCase();let s=0;keys.forEach((k,i)=>{if(h===k)s+=10-i;if(h.includes(k))s+=4-i*.2});return s}
+function best(keys){return currentHeaders.map(h=>[h,scoreHeader(h,keys)]).sort((a,b)=>b[1]-a[1])[0]?.[0]||currentHeaders[0]}
+function baseHeader(h){return norm(h).replace(/\s*\[\d+\]\s*$/,'').trim()}
+function isTempHeader(h){
+  const x=baseHeader(h).toLowerCase().replace(/\s+/g,' ');
+  return x==='x' || x==='t' || x==='temp' || x==='temperature' || x.includes('temperature') || /(^|[^a-z])temp([^a-z]|$)/.test(x) || x.includes('°c');
+}
+function numericValues(h,limit=400){return currentRows.slice(0,Math.min(currentRows.length,limit)).map(r=>num(r[h])).filter(v=>v!=null)}
+function isMostlyNumericColumn(h){
+  const vals=numericValues(h,300);
+  return vals.length>=Math.max(5,Math.min(20,Math.floor(currentRows.length*0.25)));
+}
+function temperatureLikelihood(h){
+  const vals=numericValues(h,500); if(vals.length<8)return -Infinity;
+  let up=0,down=0,same=0;
+  for(let i=1;i<vals.length;i++){const d=vals[i]-vals[i-1]; if(d>0)up++; else if(d<0)down++; else same++;}
+  const monotonic=(up+same)/Math.max(1,vals.length-1);
+  const range=Math.max(...vals)-Math.min(...vals);
+  let s=0;
+  if(isTempHeader(h))s+=100;
+  if(monotonic>0.95)s+=20;
+  if(range>=10 && range<=150)s+=10;
+  if(Math.min(...vals)>-30 && Math.max(...vals)<200)s+=5;
+  return s;
+}
+function detectedTempColumns(){
+  let named=currentHeaders.filter(h=>isTempHeader(h)&&isMostlyNumericColumn(h));
+  if(named.length)return named;
+  const ranked=currentHeaders.filter(isMostlyNumericColumn).map(h=>[h,temperatureLikelihood(h)]).sort((a,b)=>b[1]-a[1]);
+  return ranked.length&&ranked[0][1]>=25?[ranked[0][0]]:[];
+}
+function autoPick(){
+  if(!currentHeaders.length)return;
+  const temps=detectedTempColumns();
+  $('tempCol').value=temps[0] || currentHeaders.map(h=>[h,temperatureLikelihood(h)]).sort((a,b)=>b[1]-a[1])[0]?.[0] || currentHeaders[0];
+}
+function sameTemperatureSeries(a,b){
+  const av=numericValues(a,1000),bv=numericValues(b,1000); if(av.length<5||bv.length<5)return false;
+  const n=Math.min(av.length,bv.length); if(Math.abs(av.length-bv.length)>2)return false;
+  for(let i=0;i<n;i++){if(Math.abs(av[i]-bv[i])>1e-5*Math.max(1,Math.abs(av[i])))return false;}
+  return true;
+}
+function repeatedTemperatureColumns(){
+  const chosen=$('tempCol').value;
+  return currentHeaders.filter(h=>h!==chosen && isMostlyNumericColumn(h) && (isTempHeader(h) || sameTemperatureSeries(chosen,h)));
+}
+function renderWideChecks(){
+  const t=$('tempCol').value;
+  const repeated=new Set(repeatedTemperatureColumns());
+  const cols=currentHeaders.filter(h=>h!==t && !repeated.has(h) && isMostlyNumericColumn(h));
+  $('wideCols').innerHTML=cols.map(h=>`<label><input type="checkbox" value="${escapeHtml(h)}" checked> ${escapeHtml(h)}</label>`).join('');
+  const totalTemp=1+repeated.size;
+  const msg=totalTemp>1?`Detected ${totalTemp} temperature columns/series; using “${t}” for all traces and ignoring ${repeated.size} repeated temperature column${repeated.size===1?'':'s'}.`:`Using “${t}” as the shared temperature series.`;
+  const hint=$('wideCols').nextElementSibling;
+  if(hint) hint.innerHTML=escapeHtml(msg)+'<br>Every selected non-temperature numeric column is treated as an already-calculated derivative trace/sample replicate.';
+}
+function renderPreview(){
+  if(!currentRows.length){$('previewTable').innerHTML='';return}
+  const rows=currentRows.slice(0,60), heads=currentHeaders;
+  $('previewTable').innerHTML='<table><thead><tr>'+heads.map(h=>`<th>${escapeHtml(h)}</th>`).join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+heads.map(h=>`<td>${escapeHtml(r[h])}</td>`).join('')+'</tr>').join('')+'</tbody></table>';
+}
+function movingAverage(y,w){w=Math.max(1,Math.floor(w)); if(w%2===0)w++; const r=Math.floor(w/2); return y.map((_,i)=>{let s=0,n=0;for(let j=Math.max(0,i-r);j<=Math.min(y.length-1,i+r);j++){s+=y[j];n++}return s/n})}
+function derivative(x,y){const d=new Array(y.length).fill(null);for(let i=1;i<y.length-1;i++){const dx=x[i+1]-x[i-1];d[i]=dx?((y[i+1]-y[i-1])/dx):null} if(y.length>1){d[0]=(y[1]-y[0])/(x[1]-x[0]); const n=y.length-1;d[n]=(y[n]-y[n-1])/(x[n]-x[n-1]);}return d}
+function sampleBaseName(header){
+  const original=String(header ?? '').trim();
+  const clean=baseHeader(original).trim();
+  // Common thermocycler format: A1: ds02, B3: ds05, H12: c2.
+  // Strip ONLY a genuine plate-well prefix and preserve the full sample name after it.
+  const m=clean.match(/^([A-Za-z]{1,2}\d{1,3})\s*:\s*(.+)$/);
+  let name=(m && m[2]) ? m[2].trim() : clean;
+  // Optional explicit replicate suffixes: sample_rep1, sample rep 2, sample-r3.
+  // Do not strip ordinary names such as "c2 2v".
+  name=name.replace(/(?:[\s_.-]+(?:rep(?:licate)?|r)\s*0*\d+)$/i,'').trim();
+  return name || clean || original;
+}
+function localMinIndex(a){
+  let best=-1,bv=Infinity;
+  for(let i=1;i<a.length-1;i++){
+    if(Number.isFinite(a[i]) && a[i]<=a[i-1] && a[i]<=a[i+1] && a[i]<bv){bv=a[i];best=i;}
+  }
+  if(best>=0)return best;
+  return a.reduce((bi,v,i)=>Number.isFinite(v)&&(bi<0||v<a[bi])?i:bi,-1);
+}
+function extractSeries(){
+  const tcol=$('tempCol').value,minT=num($('minT').value),maxT=num($('maxT').value); const groups={};
+  const cols=[...$('wideCols').querySelectorAll('input:checked')].map(x=>x.value);
+  cols.forEach(c=>groups[c]=[]);
+  currentRows.forEach(r=>{
+    const t=num(r[tcol]); if(t==null)return;
+    if(minT!=null&&t<minT)return; if(maxT!=null&&t>maxT)return;
+    cols.forEach(c=>{const f=num(r[c]); if(f!=null)groups[c].push([t,f]);});
+  });
+  return Object.entries(groups).map(([name,p])=>({name,group:sampleBaseName(name),points:p.sort((a,b)=>a[0]-b[0])}));
+}
+function mean(arr){return arr.length?arr.reduce((a,b)=>a+b,0)/arr.length:NaN}
+function sampleSD(arr){
+  if(arr.length<2)return 0;
+  const m=mean(arr); return Math.sqrt(arr.reduce((s,v)=>s+(v-m)*(v-m),0)/(arr.length-1));
+}
+function buildSampleSummary(smoothWindow){
+  const groups={};
+  analysis.forEach(a=>{(groups[a.group]??=[]).push(a)});
+  sampleSummary=Object.entries(groups).map(([sample,reps])=>{
+    const tms=reps.map(r=>r.tm);
+
+    // Build ONE representative derivative curve from the replicate derivative values.
+    // Replicates are aligned by temperature and averaged point-by-point.
+    // IMPORTANT: the imported thermocycler values are already derivative data,
+    // so we do NOT differentiate the mean curve again.
+    const byTemp=new Map();
+    reps.forEach(r=>{
+      r.x.forEach((t,i)=>{
+        const y=r.y[i];
+        if(!Number.isFinite(t)||!Number.isFinite(y))return;
+        const key=Number(t).toFixed(8);
+        if(!byTemp.has(key))byTemp.set(key,{t:Number(t),vals:[]});
+        byTemp.get(key).vals.push(y);
+      });
+    });
+    const aligned=[...byTemp.values()].sort((a,b)=>a.t-b.t);
+    const x=aligned.map(p=>p.t);
+    const meanY=aligned.map(p=>mean(p.vals));
+    const meanYs=movingAverage(meanY,smoothWindow);
+
+    return {sample,reps,n:reps.length,meanTm:mean(tms),sdTm:sampleSD(tms),x,meanY,meanYs};
+  });
+}
+function calc(){
+  const minPts=Math.max(5,parseInt($('minPoints').value)||8), w=Math.max(1,parseInt($('smooth').value)||1);
+  const series=extractSeries(); analysis=[]; const warnings=[];
+  for(const s of series){
+    const clean=[]; let lastT=null;
+    for(const p of s.points){
+      if(lastT!==null&&p[0]===lastT){clean[clean.length-1][1]=(clean[clean.length-1][1]+p[1])/2}
+      else{clean.push([...p]);lastT=p[0]}
+    }
+    if(clean.length<minPts){warnings.push(`${s.name}: only ${clean.length} valid points`);continue}
+    const x=clean.map(p=>p[0]), y=clean.map(p=>p[1]), ys=movingAverage(y,w);
+    // The imported Y values are already the thermocycler derivative curve.
+    // Tm = temperature at the minimum of that derivative trace.
+    const idx=ys.reduce((bi,v,i)=>Number.isFinite(v)&&(bi<0||v<ys[bi])?i:bi,-1);
+    if(idx<0)continue;
+    const edge=(idx<2||idx>x.length-3);
+    if(edge)warnings.push(`${s.name}: derivative minimum is close to the temperature-range boundary`);
+    analysis.push({sample:s.name,group:s.group,tm:x[idx],peak:ys[idx],points:x.length,x,y,ys,idx,edge});
+  }
+  buildSampleSummary(w);
+  renderAnalysis(warnings); $('export').disabled=!analysis.length; $('exportPng').disabled=!analysis.length;
+}
+function renderAnalysis(warnings){
+  const sampleTms=sampleSummary.map(a=>a.meanTm).sort((a,b)=>a-b);
+  $('mSamples').textContent=sampleSummary.length||'—';
+  if(sampleTms.length){
+    const avg=mean(sampleTms); const med=sampleTms.length%2?sampleTms[(sampleTms.length-1)/2]:(sampleTms[sampleTms.length/2-1]+sampleTms[sampleTms.length/2])/2;
+    $('mMean').textContent=avg.toFixed(2)+' °C'; $('mMedian').textContent=med.toFixed(2)+' °C'; $('mRange').textContent=(Math.max(...sampleTms)-Math.min(...sampleTms)).toFixed(2)+' °C';
+  } else {$('mMean').textContent=$('mMedian').textContent=$('mRange').textContent='—'}
+
+  const rawTraces=analysis.map(a=>({x:a.x,y:a.y,mode:'lines',name:a.sample,legendgroup:a.group,hovertemplate:`${a.sample}<br>%{x:.2f} °C<br>%{y:.3g}<extra></extra>`}));
+  Plotly.newPlot('rawPlot',rawTraces,{title:'Derivative curves — individual replicates',xaxis:{title:'Temperature (°C)'},yaxis:{title:'dF/dT'},margin:{t:50,r:20,b:60,l:70},legend:{orientation:'h'}},{responsive:true,displaylogo:false});
+  renderPublicationDerivative();
+
+  Plotly.newPlot('overviewPlot',[{
+    x:sampleSummary.map(a=>a.sample),y:sampleSummary.map(a=>a.meanTm),
+    error_y:{type:'data',array:sampleSummary.map(a=>a.sdTm),visible:true},
+    type:'bar',text:sampleSummary.map(a=>a.meanTm.toFixed(2)),textposition:'outside',
+    hovertemplate:'%{x}<br>Mean Tm %{y:.2f} °C<extra></extra>'
+  }],{title:'Mean Tm by sample',xaxis:{title:'Sample'},yaxis:{title:'Tm (°C)'},margin:{t:50,r:20,b:100,l:70}},{responsive:true,displaylogo:false});
+
+  const maxReps=Math.max(0,...sampleSummary.map(g=>g.n));
+  const repHeads=Array.from({length:maxReps},(_,i)=>`<th>Rep ${i+1} Tm (°C)</th>`).join('');
+  const summaryRows=sampleSummary.map(g=>{
+    const repCells=Array.from({length:maxReps},(_,i)=>`<td>${g.reps[i]?g.reps[i].tm.toFixed(3):'—'}</td>`).join('');
+    return `<tr><td><b>${escapeHtml(g.sample)}</b></td><td>${g.n}</td>${repCells}<td><b>${g.meanTm.toFixed(3)}</b></td><td>${g.sdTm.toFixed(3)}</td></tr>`;
+  }).join('');
+  const detailRows=analysis.map(a=>`<tr><td>${escapeHtml(a.group)}</td><td>${escapeHtml(a.sample)}</td><td><b>${a.tm.toFixed(3)}</b></td><td>${a.peak.toPrecision(5)}</td><td>${a.points}</td><td>${a.edge?'<span class="badge">Edge minimum</span>':'OK'}</td></tr>`).join('');
+  $('resultsTable').innerHTML=`
+    <h3 style="padding:12px 10px 4px">Grouped sample summary</h3>
+    <table><thead><tr><th>Sample</th><th>n</th>${repHeads}<th>Mean Tm (°C)</th><th>SD (°C)</th></tr></thead><tbody>${summaryRows}</tbody></table>
+    <h3 style="padding:18px 10px 4px">Individual replicate calculation</h3>
+    <table><thead><tr><th>Sample group</th><th>Replicate column</th><th>Tm (°C)</th><th>Minimum dF/dT</th><th>Points</th><th>QC</th></tr></thead><tbody>${detailRows}</tbody></table>`;
+  $('warningBox').innerHTML=warnings.length?`<div class="warn"><b>QC notes</b><br>${warnings.map(escapeHtml).join('<br>')}</div>`:'';
+}
+function measureLegendWidthPx(fs){
+  if(!sampleSummary.length)return 180;
+  const canvas=document.createElement('canvas');
+  const ctx=canvas.getContext('2d');
+  ctx.font=`${fs+1}px Arial`;
+  let mx=0;
+  sampleSummary.forEach(g=>{
+    const tmLabel=g.n>1?`${g.meanTm.toFixed(1)} ± ${g.sdTm.toFixed(1)}°C`:`${g.meanTm.toFixed(1)}°C`;
+    mx=Math.max(mx,ctx.measureText(`${g.sample} (${tmLabel})`).width);
+  });
+  return Math.ceil(mx+60);
+}
+function autoArtboardGeometry(){
+  const fs=Math.max(12,parseInt($('plotFont').value)||24);
+  const legendW=measureLegendWidthPx(fs);
+  const left=Math.max(92,Math.round(fs*4.5));
+  const bottom=Math.max(92,Math.round(fs*4.2));
+  const top=Math.max(22,Math.round(fs*1.25));
+  const right=Math.max(26,legendW+28);
+  const plotW=Math.max(520,Math.min(820,Math.round(620+fs*3)));
+  const plotH=Math.max(430,Math.min(650,Math.round(455+fs*4)));
+  const neededWidth=left+plotW+right;
+  const neededHeight=top+plotH+bottom;
+  // Publication exports are square. Add any extra square padding to top/bottom
+  // so the plot/legend geometry itself is not distorted.
+  const side=Math.max(neededWidth,neededHeight);
+  const extraY=Math.max(0,side-neededHeight);
+  const sqTop=top+Math.floor(extraY/2);
+  const sqBottom=bottom+Math.ceil(extraY/2);
+  return {width:side,height:side,left,right,top:sqTop,bottom:sqBottom,legendW,plotW,plotH,neededWidth,neededHeight};
+}
+function publicationLayout(forExport=false, exportWidth=null, exportHeight=null){
+  const fs=Math.max(12,parseInt($('plotFont').value)||24);
+  const allX=sampleSummary.flatMap(a=>a.x).filter(Number.isFinite);
+  const xmin=allX.length?Math.floor(Math.min(...allX)/10)*10:20;
+  const xmax=allX.length?Math.ceil(Math.max(...allX)/10)*10:100;
+  const g=autoArtboardGeometry();
+  // Export uses the full square artboard geometry. The on-screen preview uses
+  // compact responsive margins so it behaves like the Raw curves plot and the
+  // whole figure remains visible without a giant scrollable canvas.
+  let margins=forExport ? {t:g.top,r:g.right,b:g.bottom,l:g.left} : {
+    t:Math.max(24,Math.round(fs*1.2)),
+    r:Math.max(150,Math.min(310,Math.round(measureLegendWidthPx(Math.max(12,fs*.72))+24))),
+    b:Math.max(76,Math.round(fs*3.4)),
+    l:Math.max(78,Math.round(fs*3.6))
+  };
+  if(forExport && exportWidth && exportHeight){
+    const sx=exportWidth/Math.max(1,g.width), sy=exportHeight/Math.max(1,g.height);
+    margins={t:Math.max(18,Math.round(g.top*sy)),r:Math.max(120,Math.round(g.right*sx)),b:Math.max(72,Math.round(g.bottom*sy)),l:Math.max(82,Math.round(g.left*sx))};
+  }
+  const layout={
+    paper_bgcolor:'white', plot_bgcolor:'white', margin:margins,
+    font:{family:'Arial, Helvetica, sans-serif',size:fs,color:'#000'}, showlegend:true,
+    autosize:!forExport,
+    xaxis:{title:{text:'<b>Temperature (°C)</b>',font:{family:'Arial, Helvetica, sans-serif',size:fs+6,color:'#000'}},range:[xmin,xmax],dtick:10,tickangle:-45,tickfont:{family:'Arial, Helvetica, sans-serif',size:fs,color:'#000'},showgrid:false,zeroline:false,showline:true,linecolor:'#000',linewidth:5,ticks:'outside',tickwidth:5,ticklen:14,tickcolor:'#000',mirror:false,automargin:true},
+    yaxis:{title:{text:'<b>dF/dT</b>',font:{family:'Arial, Helvetica, sans-serif',size:fs+6,color:'#000'}},tickfont:{family:'Arial, Helvetica, sans-serif',size:fs,color:'#000'},showgrid:false,zeroline:false,showline:true,linecolor:'#000',linewidth:5,ticks:'outside',tickwidth:5,ticklen:14,tickcolor:'#000',mirror:false,automargin:true},
+    legend:{x:1.02,y:0.5,xanchor:'left',yanchor:'middle',font:{family:'Arial, Helvetica, sans-serif',size:fs+1,color:'#000'},bgcolor:'rgba(255,255,255,0)',borderwidth:0,traceorder:'normal',itemsizing:'constant'},
+    shapes:[{type:'line',xref:'paper',x0:0,x1:1,yref:'y',y0:0,y1:0,line:{color:'#000',width:3,dash:'dot'}}],hovermode:'closest'
+  };
+  if(exportWidth && exportHeight){layout.width=exportWidth;layout.height=exportHeight;layout.autosize=false;}
+  return layout;
+}
+function applyOnscreenArtboardSize(){
+  const el=$('derivPlot');
+  if(!el)return {width:900,height:900};
+  const win=Math.max(1,parseFloat($('exportWidthIn').value)||6);
+  const hin=Math.max(1,parseFloat($('exportHeightIn').value)||6);
+  const ratio=win/hin;
+  const panel=el.parentElement;
+  const maxW=Math.max(520,Math.min(1000,(panel?.clientWidth||1000)-12));
+  const maxH=Math.max(520,Math.min(850,(panel?.clientHeight||850)-24));
+  let w=maxW, h=w/ratio;
+  if(h>maxH){h=maxH;w=h*ratio;}
+  el.style.width=Math.round(w)+'px';
+  el.style.height=Math.round(h)+'px';
+  el.style.minWidth='0'; el.style.minHeight='0';
+  return {width:Math.round(w),height:Math.round(h)};
+}
+
+function renderPublicationDerivative(){
+  if(!sampleSummary.length){Plotly.purge('derivPlot');return}
+  const lw=Math.max(1,parseFloat($('lineWidth').value)||4);
+  const traces=sampleSummary.map(g=>{
+    const yy=g.meanYs;
+    const tmLabel=g.n>1?`${g.meanTm.toFixed(1)} ± ${g.sdTm.toFixed(1)}°C`:`${g.meanTm.toFixed(1)}°C`;
+    return {x:g.x,y:yy,mode:'lines',name:`${g.sample} (${tmLabel})`,line:{width:lw,shape:'linear'},hovertemplate:`<b>${g.sample}</b><br>Temperature: %{x:.2f} °C<br>Derivative: %{y:.4g}<br>Mean Tm: ${g.meanTm.toFixed(2)} °C<br>n = ${g.n}<extra></extra>`};
+  });
+  const sz=applyOnscreenArtboardSize();
+  Plotly.newPlot('derivPlot',traces,publicationLayout(false,sz.width,sz.height),{responsive:false,displaylogo:false,displayModeBar:false,scrollZoom:false,staticPlot:true});
+  updatePixelSize();
+}
+function exportCSV(){
+  const maxReps=Math.max(0,...sampleSummary.map(g=>g.n));
+  const header=['Sample','n',...Array.from({length:maxReps},(_,i)=>`Rep${i+1}_Tm_C`),'Mean_Tm_C','SD_Tm_C'];
+  const lines=[header.join(',')];
+  sampleSummary.forEach(g=>{
+    const reps=Array.from({length:maxReps},(_,i)=>g.reps[i]?g.reps[i].tm.toFixed(4):'');
+    lines.push([`"${g.sample.replace(/"/g,'""')}"`,g.n,...reps,g.meanTm.toFixed(4),g.sdTm.toFixed(4)].join(','));
+  });
+  lines.push('');
+  lines.push(['Sample_Group','Replicate_Column','Tm_C','Minimum_dF_dT','Points','QC'].join(','));
+  analysis.forEach(a=>lines.push([`"${a.group.replace(/"/g,'""')}"`,`"${a.sample.replace(/"/g,'""')}"`,a.tm.toFixed(4),a.peak,a.points,a.edge?'Edge minimum':'OK'].join(',')));
+  const blob=new Blob([lines.join('\n')],{type:'text/csv'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='Tm_results_grouped_replicates.csv';a.click();URL.revokeObjectURL(url);
+}
+function updatePixelSize(){
+  const dpi=Math.max(72,parseInt($('exportDpi').value)||600);
+  const widthIn=Math.max(1,parseFloat($('exportWidthIn').value)||6);
+  const heightIn=Math.max(1,parseFloat($('exportHeightIn').value)||6);
+  const pxW=Math.round(widthIn*dpi), pxH=Math.round(heightIn*dpi);
+  $('pixelSize').value=`${pxW} × ${pxH} px`;
+  $('artboardInfo').textContent=`Fixed figure: ${widthIn.toFixed(2)} × ${heightIn.toFixed(2)} in at ${dpi} DPI → ${pxW} × ${pxH} px.`;
+}
+async function exportPublicationPNG(){
+  if(!analysis.length)return;
+  const dpi=Math.max(72,parseInt($('exportDpi').value)||600);
+  const widthIn=Math.max(1,parseFloat($('exportWidthIn').value)||6);
+  const heightIn=Math.max(1,parseFloat($('exportHeightIn').value)||6);
+  const baseWidth=Math.round(widthIn*100), baseHeight=Math.round(heightIn*100);
+  const scale=dpi/100;
+  try{
+    const div=$('derivPlot');
+    // Render at a 100 px/in base artboard and scale the entire graphic to the requested DPI.
+    // This scales lines, Arial text, ticks and legend together instead of shrinking fonts in a huge canvas.
+    await Plotly.relayout(div,publicationLayout(true,baseWidth,baseHeight));
+    const url=await Plotly.toImage(div,{format:'png',width:baseWidth,height:baseHeight,scale});
+    renderPublicationDerivative();
+    const a=document.createElement('a');a.href=url;
+    a.download=`Tm_derivative_${widthIn}x${heightIn}in_${dpi}dpi.png`;
+    a.click();
+  }catch(e){alert('Could not export PNG: '+e.message); try{renderPublicationDerivative()}catch(_){}}
+}
+
+function clearAll(){wb=null;currentRows=[];currentHeaders=[];analysis=[];sampleSummary=[];$('file').value='';$('sheet').innerHTML='';$('tempCol').innerHTML='';$('wideCols').innerHTML='';$('previewTable').innerHTML=$('resultsTable').innerHTML='';['rawPlot','derivPlot','overviewPlot'].forEach(id=>Plotly.purge(id));['mSamples','mMean','mMedian','mRange'].forEach(id=>$(id).textContent='—');$('warningBox').innerHTML='';$('analyze').disabled=true;$('export').disabled=true;$('exportPng').disabled=true;setStatus('No file loaded.')}
+
+$('file').addEventListener('change',e=>e.target.files[0]&&loadFile(e.target.files[0]));
+$('sheet').addEventListener('change',e=>{if(wb)loadSheet(e.target.value)});
+$('tempCol').addEventListener('change',()=>{renderWideChecks(); if(currentRows.length)setTimeout(calc,20)}); $('analyze').addEventListener('click',calc); $('export').addEventListener('click',exportCSV); $('exportPng').addEventListener('click',exportPublicationPNG); $('clear').addEventListener('click',clearAll); ['lineWidth','plotFont'].forEach(id=>$(id).addEventListener('change',()=>{updatePixelSize(); if(analysis.length)renderPublicationDerivative()})); ['exportWidthIn','exportHeightIn','exportDpi'].forEach(id=>$(id).addEventListener('input',()=>{updatePixelSize(); if((id==='exportWidthIn'||id==='exportHeightIn')&&analysis.length)renderPublicationDerivative();})); window.addEventListener('resize',()=>{if(sampleSummary.length)renderPublicationDerivative();}); updatePixelSize();
+const drop=$('drop'); ['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('drag')})); ['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('drag')})); drop.addEventListener('drop',e=>e.dataTransfer.files[0]&&loadFile(e.dataTransfer.files[0]));
+document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));document.querySelectorAll('.pane').forEach(x=>x.classList.remove('active'));b.classList.add('active');$(b.dataset.pane).classList.add('active');setTimeout(()=>window.dispatchEvent(new Event('resize')),50)}));
+</script>
+</body>
+</html>
